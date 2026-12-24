@@ -7,7 +7,7 @@ Built DeployGrid, a single-operator deployment console for testing, scanning, re
 ### Evidence-backed CV bullets
 
 - Delivered a FastAPI application by immutable image digest to Kind in 15.32 s in a cached local run. Validated the running revision over HTTP.
-- Reproduced two real HTTP 503 readiness failures and automatically verified both restored workloads. Latest recovery took 0.87 s after detection.
+- Reproduced three real HTTP 503 readiness failures on Kind. Verified the restored workload in all three cases, with measured decision-to-verification times from 0.67 to 3.56 seconds.
 - Integrated Trivy before image publication and resolved four high-severity Alpine findings during development. Final sample scan had zero high or critical findings.
 - Verified 56 automated Python tests and exercised admin login, authorized GitHub repository selection, project creation, deployment controls and mobile navigation in Playwright.
 - Validated Terraform for Azure Container Apps and measured authenticated project-list latency at 5.51 ms P95 over 100 sequential loopback requests.
@@ -20,7 +20,7 @@ Built DeployGrid, a single-operator deployment console for testing, scanning, re
 
 **Challenge.** A Docker Desktop daemon could not publish to the workstation registry over its own loopback interface. Shipping the scanned image to the cluster node and publishing over Kind's private network fixed the issue. This removed a host networking dependency. The local path requires trusted Docker access, so it is opt-in and limited to a reviewed sample. Connected source executes on GitHub-hosted runners.
 
-**Results.** Of seven recorded attempts, one failed during publication, two deployed healthy builds, two deliberately failed readiness and recovered, and two restored a selected digest. The restored workload returned the earlier commit from its version endpoint. The Kubernetes digest matched the verified history.
+**Results.** Of seven benchmark attempts, one failed during publication, two deployed healthy builds, two deliberately failed readiness and recovered, and two restored a selected digest. The restored workload returned the earlier commit from its version endpoint. The Kubernetes digest matched the verified history.
 
 **Next iteration.** Verify private Actions and GHCR end to end. Add artifact signing, identity-bound approvals and a worker lease before expanding beyond a single operator. The Azure module can be evaluated separately within an approved budget.
 
@@ -37,3 +37,5 @@ Built DeployGrid, a single-operator deployment console for testing, scanning, re
 | 4:15 | Show the Terraform inputs, resource limits and validation result. | Explain approval, registry pull access, scaling to zero and cleanup. End with the measured delivery breakdown. |
 
 [Original captures](../README.md#screenshots) · [Benchmarks](benchmarks.md) · [Setup](local-setup.md)
+
+Watch the [64-second browser demonstration](assets/demos/deployment-demo.mp4). The [extended record](benchmarks.md#separate-recording-run) covers ten attempts with three deliberate readiness failures and three manual restorations.

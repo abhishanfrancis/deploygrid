@@ -34,7 +34,7 @@ Use `BROWSER_CHANNEL=msedge` for the installed Edge browser on Windows. Set `WEB
 | Actions | actionlint 1.7.12 passed both workflows. GitHub release commit references and Linux Trivy archive SHA-256 were cross-checked. An authenticated token lacked permission to create the requested private repository. Hosted runs, publication, GHCR pulls and the CI badge are pending. |
 | Terraform | Formatting, backend-disabled init and validation passed with the locked AzureRM provider. No Azure plan, apply, destroy or billable resources. |
 
-The combined suite took 12.34 seconds. The production frontend dependency audit returned no known advisories. The Trivy filesystem secret scan returned zero findings within its source scope. Terraform used the provider lock under infrastructure/terraform. Metrics Server was absent.
+The combined suite took 12.34 seconds. The production frontend dependency audit returned no known advisories. The Trivy filesystem secret scan returned zero findings within its source scope. Terraform used the provider lock under infrastructure/terraform. The cluster had no registered resource metrics API.
 
 ## Regression evidence
 
