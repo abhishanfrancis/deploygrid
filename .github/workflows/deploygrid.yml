@@ -29,7 +29,17 @@ permissions:
 
 jobs:
   release:
-    if: github.event_name == 'workflow_dispatch' || (vars.DEPLOYGRID_AUTO == 'true' && github.ref_name == vars.DEPLOYGRID_BRANCH)
+    # The repository owner may opt into a single development sample build.
+    # An explicit false for DEPLOYGRID_AUTO also disables this push path.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.DEPLOYGRID_AUTO == 'true' && github.ref_name == vars.DEPLOYGRID_BRANCH) ||
+      (vars.DEPLOYGRID_AUTO == '' && github.event_name == 'push' &&
+       github.actor == github.repository_owner && github.repository == 'abhishanfrancis/deploygrid' &&
+       github.ref == 'refs/heads/feat/deploygrid-mvp' &&
+       github.ref_name == github.event.repository.default_branch &&
+       endsWith(github.event.head_commit.message, '[release sample]') &&
+       vars.DEPLOYGRID_DOCKERFILE == '' && vars.DEPLOYGRID_ENVIRONMENT == '')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:

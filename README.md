@@ -1,6 +1,7 @@
 <div align="center">
   <img src="docs/assets/logo.svg" width="62" alt="DeployGrid infrastructure grid">
   <h1>DeployGrid — Automated Cloud Deployment & DevOps Platform</h1>
+  <p><a href="https://github.com/abhishanfrancis/deploygrid/actions/workflows/checks.yml"><img alt="Platform checks" src="https://github.com/abhishanfrancis/deploygrid/actions/workflows/checks.yml/badge.svg?branch=feat%2Fdeploygrid-mvp"></a></p>
   <p><strong>Build. Deploy. Scale.</strong></p>
   <p>Follow a commit from its build to a healthy endpoint, inspect a failed release and restore a verified image in Kubernetes.</p>
   <p><img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-111827"> <img alt="FastAPI" src="https://img.shields.io/badge/API-FastAPI-087e73"> <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-Kind-326ce5"> <img alt="Trivy" src="https://img.shields.io/badge/Scan-Trivy-167656"> <img alt="Terraform" src="https://img.shields.io/badge/IaC-Terraform-6347af"></p>
@@ -22,12 +23,12 @@ The console runs on the operator’s workstation. Connected repositories use Git
 | Capability | Implementation | Verification |
 |---|---|---|
 | Access | Single operator, expiring cookie sessions, origin checks and activity records | Tested auth rejection, live sign-in and logout |
-| GitHub | Repository and branch policy, commit lookup, dispatch, latest push adoption, cancellation and log retrieval | Real account and repository reads plus project creation. Hosted mutations and downloads covered by tests with mocked GitHub responses |
+| GitHub | Repository and branch policy, commit lookup, dispatch, latest push adoption, cancellation and log retrieval | Real account and repository reads plus project creation. Manual API dispatch and cancellation require Actions write access |
 | Container security | Source secret scan, pinned build dependencies, image policy and digest capture | Local image had zero critical or high findings, five medium and one low |
 | Delivery | Kind rollout, readiness and liveness, health checks, version check in the browser suite | Three healthy releases and three recovery drills on a real cluster |
 | Recovery | Automatic restoration and manual redeployment by digest | Verified both paths |
 | Operations | Searchable pipeline and pod logs, monitoring, mobile dashboard, environment policy | Real replicas and HTTP health. CPU and memory require Metrics Server |
-| GitHub Actions and GHCR | [Release workflow](.github/workflows/deploygrid.yml) and [checks](.github/workflows/checks.yml) | Static workflow checks passed. See [hosted runs](https://github.com/abhishanfrancis/deploygrid/actions) for current status. The local sample uses the private Kind registry |
+| GitHub Actions and GHCR | [Release workflow](.github/workflows/deploygrid.yml) and [checks](.github/workflows/checks.yml) | [Hosted tests and production build passed](https://github.com/abhishanfrancis/deploygrid/actions/runs/51674078552). See [hosted runs](https://github.com/abhishanfrancis/deploygrid/actions) for current status. The local sample uses the private Kind registry |
 | Azure Container Apps | Terraform environment, application, logging and ingress | Local Terraform checks passed. Cloud verification awaits credentials and budget approval |
 
 [View the published code](https://github.com/abhishanfrancis/deploygrid) · [Platform checks](https://github.com/abhishanfrancis/deploygrid/actions/workflows/checks.yml) · [Connect a trusted repository](docs/github-onboarding.md)

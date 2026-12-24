@@ -31,6 +31,10 @@ Enable auto-deploy on a nonproduction project. Set these GitHub **repository var
 
 Push path filters include the bundled example, scan policy and release workflow. Update those paths and the **Test** step to onboard a different service. Keep the input names, root build context, step names, commit identity, scan policy and artifact contract. The sample runner expects the reviewed workflow to be on the default branch as well as the target ref. New pushes can supersede older heads. The worker inspects up to 30 matching recent runs per poll. It rejects mismatched branch, run identity, source revision, artifact, repository or release configuration. Each environment has a different project. Never share a writable branch with untrusted code.
 
+### Publish one development build from this repository
+
+On `abhishanfrancis/deploygrid` an owner push to the default `feat/deploygrid-mvp` that changes a watched file can request a single sample build. End the commit message with `[release sample]`. Leave the automatic delivery, environment and Dockerfile repository variables unset for this route. Explicitly setting `DEPLOYGRID_AUTO=false` disables push releases. This path uses the fixed development defaults and repository-scoped job credential. The local worker must already be watching the matching branch and project with automatic delivery enabled. It validates the same image and workflow metadata as other connected releases. Manual runs and cancellation still require Actions write access.
+
 ## Run evidence
 
 The workflow is responsible for building the exact checkout, testing, source secret scanning, scanning the image and publishing it to `ghcr.io/owner/repository`. It returns a short-lived release artifact. The reviewed local worker polls run metadata and verifies the release before deploying. Kubernetes credentials stay local. Publishing can succeed while the local machine is offline. Check logs and the run artifact before retrying. The cancellation action is available during the remote portion. A local cancellation can race with final publication.
