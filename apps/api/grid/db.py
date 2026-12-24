@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from time import time
 from uuid import uuid4
 
-from sqlalchemy import JSON, ForeignKey, String, Text, UniqueConstraint, select
+from sqlalchemy import Engine, JSON, ForeignKey, String, Text, UniqueConstraint, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.ext.mutable import MutableDict
 
@@ -102,3 +102,25 @@ class Deployment(Base):
             stages=[{"name": name, "status": status} for name, status in self.stages.items()],
             scan=self.scan, rollback_id=self.rollback_id,
         )
+
+
+class AuditEvent(Base):
+    """Survives deletion. Contains no request body, user-supplied path or query string."""
+    __tablename__ = "audit_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    actor: Mapped[str] = mapped_column(String(128))
+    action: Mapped[str] = mapped_column(String(96))
+    resource_id: Mapped[str | None] = mapped_column(String(80), index=True)
+    http_status: Mapped[int]
+    created: Mapped[float] = mapped_column(default=time, index=True)
+
+
+def initialize(engine: Engine) -> None:
+    """Upgrade the initial two-table SQLite layout by adding the audit trail."""
+    with engine.begin() as connection:
+        version = connection.exec_driver_sql("PRAGMA user_version").scalar_one()
+        if version > 2:
+            raise RuntimeError("The workspace database requires a newer DeployGrid server.")
+        if version < 2:
+            Base.metadata.create_all(connection)
+            connection.exec_driver_sql("PRAGMA user_version = 2")

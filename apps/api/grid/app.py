@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from threading import Lock, Thread
 from time import monotonic, time
+import os
 
 from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from . import cluster
 from .auth import Auth
 from .config import Settings
-from .db import FINISHED, LOCAL, Base, Deployment, Project
+from .db import FINISHED, LOCAL, AuditEvent, Deployment, Project, initialize
 from .github import ACTIVE_STATUS, GitHub, GitHubError, redact, verify_release
 from .schema import Confirmation, DeploymentView, Dispatch, Metric, ProjectInput, ProjectView
 from .worker import Worker
@@ -37,12 +38,12 @@ def create_app(settings: Settings, *, polling: bool = True) -> FastAPI:
     github = GitHub(settings)
     worker = Worker(sessions, github)
     metrics = ThreadPoolExecutor(max_workers=4)
-    cache: dict[str, tuple[float, dict]] = {}
+    cache: dict[str, tuple[float, tuple, dict]] = {}
     cache_lock = Lock()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        Base.metadata.create_all(engine)
+        initialize(engine)
         worker.recover()
         thread = Thread(target=worker.run, name="deploygrid", daemon=True)
         if polling:
@@ -73,6 +74,13 @@ def create_app(settings: Settings, *, polling: bool = True) -> FastAPI:
                     request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json"):
                 return JSONResponse({"detail": "Send an application/json body."}, status_code=415)
         response = await call_next(request)
+        if request.method in {"POST", "DELETE", "PATCH"} and request.scope.get("route"):
+            route = request.scope["route"].path
+            if route.startswith(PREFIX) and response.status_code < 400:
+                with sessions.begin() as db:
+                    db.add(AuditEvent(actor=settings.username, action=request.method + " " + route,
+                                      resource_id=request.path_params.get("key") or getattr(request.state, "created_id", None),
+                                      http_status=response.status_code))
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
@@ -155,6 +163,15 @@ def create_app(settings: Settings, *, polling: bool = True) -> FastAPI:
         if row.active(db):
             raise HTTPException(409, "A deployment is already active for this project.")
 
+    @private.get("/audit")
+    def audit(limit: int = 100, offset: int = 0) -> list[dict]:
+        if not 1 <= limit <= 500 or offset < 0:
+            raise HTTPException(422, "Use limit 1–500 and offset ≥ 0.")
+        with sessions() as db:
+            query = select(AuditEvent).order_by(AuditEvent.created.desc()).limit(limit).offset(offset)
+            return [{"id": e.id, "actor": e.actor, "action": e.action, "resource_id": e.resource_id,
+                     "status": e.http_status, "timestamp": e.created} for e in db.scalars(query)]
+
     @private.get("/projects")
     def projects() -> list[ProjectView]:
         with sessions() as db:
@@ -166,12 +183,13 @@ def create_app(settings: Settings, *, polling: bool = True) -> FastAPI:
             return project(db, key).view(db)
 
     @private.post("/projects", status_code=201)
-    def create(data: ProjectInput) -> ProjectView:
+    def create(data: ProjectInput, request: Request) -> ProjectView:
         validate_project(data)
         with worker.lock, sessions.begin() as db:
             row = Project(name=data.name, config=data.model_dump(exclude={"name"}))
             db.add(row)
             db.flush()
+            request.state.created_id = row.id
             return row.view(db)
 
     @private.patch("/projects/{key}")
@@ -222,6 +240,8 @@ def create_app(settings: Settings, *, polling: bool = True) -> FastAPI:
             if options.broken and row.config["environment"] == "production":
                 raise HTTPException(403, "Readiness drills are disabled in production.")
             if row.config["repository"] == "local/sample-app":
+                if os.getenv("DEPLOYGRID_LOCAL_SAMPLE") != "true":
+                    raise HTTPException(403, "Local sample builds are disabled.")
                 from scripts.local_release import enqueue
 
                 try:
@@ -311,20 +331,26 @@ def create_app(settings: Settings, *, polling: bool = True) -> FastAPI:
             runtime = redact(cluster.logs(run.snapshot), settings)
             return {"logs": redact(run.journal, settings) + output, "runtime": runtime, "notice": notice}
 
-    def metric(snapshot: dict) -> dict:
+    def metric(request: tuple[dict, tuple]) -> dict:
+        snapshot, version = request
         key = snapshot["id"]
         with cache_lock:
-            if key in cache and cache[key][0] > monotonic():
-                return cache[key][1]
+            if key in cache and cache[key][0] > monotonic() and cache[key][1] == version:
+                return cache[key][2]
         data = cluster.monitor(snapshot)
         with cache_lock:
-            cache[key] = monotonic() + 4, data
+            cache[key] = monotonic() + 4, version, data
         return data
 
     @private.get("/monitoring")
     def monitoring() -> list[Metric]:
         with sessions() as db:
-            snapshots = [row.snapshot() for row in db.scalars(select(Project))]
+            # A rollout can replace the loopback forward before the four-second cache expires.
+            snapshots = []
+            for project_row in db.scalars(select(Project)):
+                last = db.scalar(project_row.history())
+                version = (last.id, last.status) if last else ()
+                snapshots.append((project_row.snapshot(), version))
         return list(metrics.map(metric, snapshots))
 
     app.include_router(private)

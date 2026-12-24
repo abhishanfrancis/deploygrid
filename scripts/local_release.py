@@ -20,7 +20,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT / "apps/api"))
 
 from grid.config import Settings
-from grid.db import Base, Deployment, Project
+from grid.db import Deployment, Project, initialize
 from grid.github import GitHub, verify_release
 from grid.schema import ProjectInput
 from grid.worker import Worker
@@ -30,8 +30,14 @@ REPOSITORY = "local/sample-app"
 REGISTRY = "registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373"
 
 
+def child_environment() -> dict:
+    # Docker, Git, Trivy and the bundled tests do not need control-plane credentials.
+    return {k: v for k, v in os.environ.items()
+            if not k.upper().startswith(("DEPLOYGRID_", "GITHUB_", "GH_", "AZURE_", "ARM_", "TF_VAR_"))}
+
+
 def command(*args: str) -> str:
-    result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, errors="replace", timeout=600)
+    result = subprocess.run(args, cwd=ROOT, env=child_environment(), capture_output=True, text=True, errors="replace", timeout=600)
     if result.returncode:
         # Keep raw build diagnostics in the operator console only.
         print(result.stdout[-1500:], result.stderr[-2000:], file=sys.stderr)
@@ -46,6 +52,9 @@ def registry() -> None:
         raise RuntimeError("Expected a local single-node Kind cluster named deploygrid")
     if "kind-registry" not in command("docker", "ps", "-a", "--format", "{{.Names}}").splitlines():
         command("docker", "run", "-d", "--name", "kind-registry", "--network", "kind", REGISTRY)
+    running = command("docker", "inspect", "--format", "{{.State.Running}}", "kind-registry")
+    if running != "true":
+        raise RuntimeError("Start the dedicated kind-registry container first")
     if not re.fullmatch(r"(5000/tcp -> 127\.0\.0\.1:\d+)?", command("docker", "port", "kind-registry")):
         raise RuntimeError("Expected a private Docker registry")
 
@@ -56,10 +65,10 @@ def publish(tag: str) -> str:
     node = "deploygrid-control-plane"
     ctr = ["docker", "exec", node, "ctr", "-n", "k8s.io", "images"]
     with tempfile.TemporaryFile() as archive:
-        subprocess.run(["docker", "save", tag], stdout=archive, check=True, timeout=120)
+        subprocess.run(["docker", "save", tag], stdout=archive, env=child_environment(), check=True, timeout=120)
         archive.seek(0)
         subprocess.run(["docker", "exec", "-i", node, "ctr", "-n", "k8s.io", "images",
-                        "import", "--local", "--no-unpack", "-"], stdin=archive, check=True, timeout=120)
+                        "import", "--local", "--no-unpack", "-"], stdin=archive, env=child_environment(), check=True, timeout=120)
     lines = command(*ctr, "ls").splitlines()
     digest = next(line.split()[2] for line in lines if line.startswith(tag + " "))
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
@@ -161,7 +170,7 @@ def main():
     settings = Settings.load()
     _, branch = revision()
     engine = create_engine(settings.database)
-    Base.metadata.create_all(engine)
+    initialize(engine)
     sessions = sessionmaker(engine, expire_on_commit=False)
     github = GitHub(settings)
     worker = Worker(sessions, github)

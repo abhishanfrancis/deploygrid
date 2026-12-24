@@ -14,14 +14,10 @@ __pycache__/
 *.tfstate*
 *.tfvars
 *.tfplan
-.pytest_cache/
 .ruff_cache/
 *.sqlite*
 *.log
 .terraform/
-*.tfstate*
-*.tfvars
-*.tfplan
 *.pem
 *.key
 .tools/
@@ -29,3 +25,7 @@ __pycache__/
 test-results/
 playwright-report/
 .pnpm-store/
+*.tfvars.json
+*.plan
+*tfplan*
+.kube/

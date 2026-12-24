@@ -28,6 +28,11 @@ def namespace(project: dict) -> str:
     return "dg-" + UUID(project["id"]).hex
 
 
+def _kubectl_env() -> dict:
+    return {name: value for name, value in os.environ.items()
+            if not name.upper().startswith(("DEPLOYGRID_", "GITHUB_", "GH_", "AZURE_", "ARM_", "TF_VAR_"))}
+
+
 def _command(ns: str, *args: str) -> list[str]:
     context = os.getenv("DEPLOYGRID_CONTEXT", "kind-deploygrid")
     if not re.fullmatch(r"kind-[A-Za-z0-9._-]+", context):
@@ -38,7 +43,7 @@ def _command(ns: str, *args: str) -> list[str]:
 def _kubectl(ns: str, *args: str, data: dict | None = None, timeout: int = 10) -> str:
     try:
         result = subprocess.run(
-            _command(ns, *args),
+            _command(ns, *args), env=_kubectl_env(),
             input=json.dumps(data) if data else None,
             capture_output=True,
             encoding="utf-8",
@@ -124,7 +129,7 @@ def _forward(ns: str) -> int:
             return current[1]
         process = subprocess.Popen(
             _command(ns, "port-forward", "--address", "127.0.0.1", "service/app", ":80"),
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env=_kubectl_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, encoding="utf-8", errors="replace",
         )
         first_line: Queue[str] = Queue()

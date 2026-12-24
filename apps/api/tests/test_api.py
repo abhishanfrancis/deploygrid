@@ -245,6 +245,7 @@ def test_blocked_image_never_reaches_cluster(server, logged_in, monkeypatch):
 
 
 def test_local_restore_uses_digest_without_github(server, logged_in, monkeypatch):
+    monkeypatch.delenv("DEPLOYGRID_LOCAL_SAMPLE", raising=False)
     client, settings, worker, calls, *_ = server
     from grid.db import Project
     from grid.schema import ProjectInput
@@ -301,3 +302,68 @@ def test_masking(server):
     result = redact(message, settings)
     for value in (settings.password, "secret", "aaa", "pwd", "ghp_"):
         assert value not in result
+
+
+def test_activity_metadata_survives_project_removal(server, logged_in):
+    client = logged_in
+    project = client.post("projects", json=PROJECT).json()
+    assert client.delete("projects/" + project["id"]).status_code == 204
+    events = client.get("audit").json()
+    assert events[0]["resource_id"] == project["id"]
+    assert events[0]["action"].endswith("/projects/{key}")
+    assert events[0]["actor"] == "admin"
+    assert server[1].password not in json.dumps(events)
+    assert server[1].token not in json.dumps(events)
+
+
+def test_monitor_refreshes_after_rollout(server, logged_in, monkeypatch):
+    client, _, worker, *_ = server
+    project = client.post("projects", json=PROJECT).json()
+    calls = []
+
+    def monitor(data):
+        calls.append(data["id"])
+        return {"project_id": data["id"], "health": "healthy", "url": f"http://127.0.0.1:{18000 + len(calls)}"}
+
+    monkeypatch.setattr(cluster, "monitor", monitor)
+    old = client.get("monitoring").json()
+    assert client.get("monitoring").json() == old
+    deployment = client.post("projects/" + project["id"] + "/deploy", json={}).json()
+    with worker.sessions.begin() as db:
+        db.get(Deployment, deployment["id"]).finish("SUCCESS")
+    assert client.get("monitoring").json() != old
+    assert len(calls) == 2
+
+
+def test_local_dispatch_requires_clean_explicit_sample(server, logged_in, monkeypatch):
+    from grid.db import Project
+    from grid.schema import ProjectInput
+    from scripts import local_release
+
+    client, _, worker, calls, *_ = server
+    source = ProjectInput(**{**PROJECT, "repository": "local/sample-app"})
+    with worker.sessions.begin() as db:
+        project = Project(name=source.name, config=source.model_dump(exclude={"name"}))
+        db.add(project)
+        db.flush()
+    route = f"projects/{project.id}/deploy"
+    monkeypatch.setenv("DEPLOYGRID_LOCAL_SAMPLE", "true")
+    monkeypatch.setattr(local_release, "revision", lambda: (SHA, "main"))
+    monkeypatch.setattr(local_release, "command", lambda *args: "Local delivery test")
+    assert client.post(route, json={"broken": True}).status_code == 409
+    response = client.post(route, json={})
+    assert response.status_code == 202
+    assert client.post(route, json={}).status_code == 409
+    assert client.post("deployments/" + response.json()["id"] + "/cancel").status_code == 202
+    assert not calls
+
+
+def test_migrations_refuse_future_database(tmp_path):
+    from grid.db import initialize
+    from sqlalchemy import create_engine
+    engine = create_engine("sqlite:///" + (tmp_path / "future.db").as_posix())
+    with engine.begin() as connection:
+        connection.exec_driver_sql("PRAGMA user_version=3")
+    with pytest.raises(RuntimeError):
+        initialize(engine)
+    engine.dispose()
