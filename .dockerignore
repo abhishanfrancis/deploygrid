@@ -1,0 +1,15 @@
+.git
+**/.env*
+**/.venv
+**/.next
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/*.db*
+**/*.sqlite*
+**/*.tfstate*
+**/*.tfvars
+**/.terraform
+.tools
+.local
+docs/assets/screenshots

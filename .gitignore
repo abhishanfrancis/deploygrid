@@ -8,6 +8,14 @@ __pycache__/
 .env*
 !.env.example
 *.db*
+*.db-journal
+*.db-shm
+*.db-wal
+*.tfstate*
+*.tfvars
+*.tfplan
+.pytest_cache/
+.ruff_cache/
 *.sqlite*
 *.log
 .terraform/

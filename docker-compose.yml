@@ -1,0 +1,16 @@
+name: deploygrid
+services:
+  sample:
+    build:
+      context: .
+      dockerfile: examples/sample-app/Dockerfile
+    image: deploygrid/sample-app:local
+    ports:
+      - "127.0.0.1:8088:8000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DEPLOYGRID_BROKEN: "${DEPLOYGRID_BROKEN:-false}"
+    mem_limit: 192m
+    cpus: 0.5

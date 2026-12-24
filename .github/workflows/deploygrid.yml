@@ -1,0 +1,113 @@
+name: DeployGrid release
+run-name: DeployGrid ${{ inputs.request_id || github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: DeployGrid request UUID
+        required: true
+        type: string
+      dockerfile:
+        type: string
+        default: examples/sample-app/Dockerfile
+      broken:
+        type: boolean
+        default: false
+      environment:
+        type: choice
+        default: development
+        options: [development, staging, production]
+  push:
+    paths:
+      - examples/sample-app/**
+      - .github/workflows/deploygrid.yml
+      - scripts/scan.py
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' || (vars.DEPLOYGRID_AUTO == 'true' && github.ref_name == vars.DEPLOYGRID_BRANCH)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DOCKERFILE: ${{ inputs.dockerfile || vars.DEPLOYGRID_DOCKERFILE || 'examples/sample-app/Dockerfile' }}
+      BROKEN: ${{ inputs.broken || false }}
+      TARGET: ${{ inputs.environment || vars.DEPLOYGRID_ENVIRONMENT || 'development' }}
+      THRESHOLD: ${{ vars.DEPLOYGRID_BLOCK_AT || 'high' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_TYPE" == branch && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$TARGET" =~ ^(development|staging|production)$ ]]
+          if [[ "$TARGET" == production ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$BROKEN" == false ]]
+          fi
+          [[ "$DOCKERFILE" =~ ^[a-zA-Z0-9_./-]+$ && "$(realpath "$DOCKERFILE")" == "$GITHUB_WORKSPACE/"* ]]
+          python -m pip install -r apps/api/requirements.txt
+          python -m pytest -q examples/sample-app tests/test_policy.py
+          python -m pytest -q apps/api/tests
+      - name: Install verified Trivy
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tgz" https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tgz" | sha256sum --check
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/trivy.tgz" trivy
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Source scan
+        run: trivy fs --scanners secret --exit-code 1 --no-progress --skip-dirs .git .
+      - name: Build
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          docker build -f "$DOCKERFILE" --build-arg REVISION="$GITHUB_SHA" -t "$image:$GITHUB_SHA" .
+      - name: Scan
+        run: |
+          trivy image --image-src docker --scanners vuln --format json --output "$RUNNER_TEMP/findings.json" --no-progress "$IMAGE:$GITHUB_SHA"
+          python scripts/scan.py "$RUNNER_TEMP/findings.json" "$THRESHOLD" "$RUNNER_TEMP/scan.json"
+      - name: Publish
+        env:
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$REGISTRY_PASSWORD" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker push "$IMAGE:$GITHUB_SHA" | tee "$RUNNER_TEMP/push.log"
+          digest=$(awk '/digest: sha256:/ {print $3}' "$RUNNER_TEMP/push.log" | tail -1)
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          jq -n --arg sha "$GITHUB_SHA" --arg image "$IMAGE" --arg digest "$digest" \
+            --arg dockerfile "$DOCKERFILE" --arg environment "$TARGET" --argjson broken "$BROKEN" \
+            --slurpfile scan "$RUNNER_TEMP/scan.json" \
+            '{sha:$sha,image:$image,digest:$digest,dockerfile:$dockerfile,environment:$environment,broken:$broken,scan:$scan[0]}' > "$RUNNER_TEMP/release.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Save rejected scan
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: scan
+          path: ${{ runner.temp }}/scan.json
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Save policy result
+        if: always() && hashFiles('scripts/scan.py') != ''
+        shell: bash
+        run: |
+          if [[ -f "$RUNNER_TEMP/scan.json" ]]; then
+            cat "$RUNNER_TEMP/scan.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
