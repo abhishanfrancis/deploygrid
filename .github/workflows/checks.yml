@@ -1,5 +1,7 @@
 name: Platform checks
 on:
+  push:
+    branches: [feat/deploygrid-mvp]
   pull_request:
   workflow_dispatch:
 permissions:

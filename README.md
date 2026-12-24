@@ -27,10 +27,10 @@ The console runs on the operator’s workstation. Connected repositories use Git
 | Delivery | Kind rollout, readiness and liveness, health checks, version check in the browser suite | Three healthy releases and three recovery drills on a real cluster |
 | Recovery | Automatic restoration and manual redeployment by digest | Verified both paths |
 | Operations | Searchable pipeline and pod logs, monitoring, mobile dashboard, environment policy | Real replicas and HTTP health. CPU and memory require Metrics Server |
-| GitHub Actions and GHCR | [Release workflow](.github/workflows/deploygrid.yml) and [checks](.github/workflows/checks.yml) | Static workflow checks passed. Hosted run, remote publication and package pulls await private repository access |
+| GitHub Actions and GHCR | [Release workflow](.github/workflows/deploygrid.yml) and [checks](.github/workflows/checks.yml) | Static workflow checks passed. See [hosted runs](https://github.com/abhishanfrancis/deploygrid/actions) for current status. The local sample uses the private Kind registry |
 | Azure Container Apps | Terraform environment, application, logging and ingress | Local Terraform checks passed. Cloud verification awaits credentials and budget approval |
 
-The GitHub repository creation attempt returned HTTP 403. A genuine Actions badge and run link require the repository and its first hosted run. [Finish GitHub onboarding](docs/github-onboarding.md).
+[View the published code](https://github.com/abhishanfrancis/deploygrid) · [Platform checks](https://github.com/abhishanfrancis/deploygrid/actions/workflows/checks.yml) · [Connect a trusted repository](docs/github-onboarding.md)
 
 ## Architecture
 
@@ -124,7 +124,7 @@ Use [the example](.env.example) to configure the API. Keep private values in a p
 | `DEPLOYGRID_USERNAME` | Single admin login | Yes | `admin` |
 | `DEPLOYGRID_PASSWORD` | Private password of at least 12 characters | Yes | `<generated>` |
 | `DEPLOYGRID_GITHUB_TOKEN` | Fine-grained GitHub API token, never exposed in browser requests | Connected builds | `<server secret>` |
-| `DEPLOYGRID_REPOS` | Trusted owner/repository pairs, comma-separated | Connected builds | `owner/deploygrid` |
+| `DEPLOYGRID_REPOS` | Trusted owner/repository pairs, comma-separated | Connected builds | `abhishanfrancis/deploygrid` |
 | `DEPLOYGRID_BRANCHES` | Trusted exact branches, comma-separated | Connected builds | `feat/deploygrid-mvp` |
 | `DEPLOYGRID_DB` | SQLite file in a private local directory | Default | `sqlite:///deploygrid.db` |
 | `DEPLOYGRID_WORKFLOW` | Reviewed Actions filename | Default | `deploygrid.yml` |
@@ -190,7 +190,7 @@ GitHub-hosted builds separate connected source execution from privileged cluster
 
 ## Roadmap
 
-Verify private Actions and GHCR delivery first. Future iterations could add signed provenance, Argo CD reconciliation, a dedicated metrics service, preview environments and identity-based approvals. Multi-cloud support, shared workspaces, cost forecasting and assisted troubleshooting require additional access controls and operational testing.
+Future iterations could add signed provenance, Argo CD reconciliation, a dedicated metrics service, preview environments and identity-based approvals. Multi-cloud support, shared workspaces, cost forecasting and assisted troubleshooting require additional access controls and operational testing.
 
 **Author** · Abhishan Francis
 
