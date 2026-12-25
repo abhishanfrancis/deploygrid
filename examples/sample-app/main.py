@@ -18,6 +18,14 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/health/drill", include_in_schema=False)
+def readiness_drill():
+    """A controlled development-only probe for operators testing push-based recovery."""
+    if os.getenv("DEPLOYGRID_ENVIRONMENT") != "development":
+        raise HTTPException(status_code=404)
+    raise HTTPException(status_code=503, detail="Development readiness drill")
+
+
 @app.get("/version")
 def version():
     return {"commit": os.getenv("DEPLOYGRID_SHA", "unversioned")}
