@@ -37,3 +37,12 @@ Capturing the [live demonstration](assets/demos/deployment-demo.mp4) added two r
 Across the nine attempts, five finished successfully, three intentionally broken configurations automatically recovered and one registry push failed before deployment. The UI counts restorations as failed candidates. Its success rate now reflects five of nine attempts (55.6%). The screenshots show the earlier seven-attempt window.
 
 A final manual restore on the updated API took 1.74 seconds. Playwright verified the health path and commit after the loopback address changed. The database then contained 10 attempts, six successful operations including the three manual restorations, three failed candidates with verified recovery and the initial registry failure. The seven-attempt chart and response-time sample above are a fixed benchmark window.
+
+
+## Connected project
+
+The [GitHub delivery record](testing.md#hosted-recovery) belongs to a second project. The verified build took 104.52 seconds, including GitHub scheduling and operator polling. Hosted logs gave 17 seconds for Test, 16 seconds for Build, 10 seconds for Scan and 7 seconds for Publish. Those step timestamps have one-second precision. The tagged GHCR release was deployed by matching the immutable digest.
+
+For the next candidate GitHub completed the release job. Kubernetes issued a readiness failure after the candidate returned HTTP 503. The worker restored the previous healthy image in 0.66 seconds from the decision to verified recovery. The full delivery took 100.18 seconds. The healthy pod stayed ready during the failed rollout. This is one development observation on Kind, with a warm previous image.
+
+The three hosted builds produced one registry rejection, one healthy rollout and one successful publication with an intentionally rejected candidate. Two of three published to GHCR and one of three candidates became the verified release. The hosted population and earlier local timing study have different execution paths.

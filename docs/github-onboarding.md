@@ -40,3 +40,10 @@ On `abhishanfrancis/deploygrid` an owner push to the default `feat/deploygrid-mv
 The workflow is responsible for building the exact checkout, testing, source secret scanning, scanning the image and publishing it to `ghcr.io/owner/repository`. It returns a short-lived release artifact. The reviewed local worker polls run metadata and verifies the release before deploying. Kubernetes credentials stay local. Publishing can succeed while the local machine is offline. Check logs and the run artifact before retrying. The cancellation action is available during the remote portion. A local cancellation can race with final publication.
 
 See the [GitHub dispatch API](https://docs.github.com/en/rest/actions/workflows), [container package permissions](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) and [workflow trigger conditions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch).
+
+
+## Verification in the published workspace
+
+The [healthy release](https://github.com/abhishanfrancis/deploygrid/actions/runs/51674853752) and [recovery exercise](https://github.com/abhishanfrancis/deploygrid/actions/runs/51735843813) were ingested automatically from matching pushes. Both published their GHCR manifests. The local worker verified the downloaded metadata and applied the corresponding immutable images. The second development candidate deliberately failed readiness. [Journal and digest checks](testing.md#hosted-recovery) document the restoration.
+
+The connected API token could read repository metadata, jobs, logs and release artifacts. The REST dispatch check returned HTTP 403 with `actions=write` required. To enable manual controls use a fine-grained token restricted to this repository under **Settings → Developer settings → Personal access tokens**, with metadata and contents read plus Actions read/write. Inject the credential on the API server as `DEPLOYGRID_GITHUB_TOKEN` and restart the API. Avoid copying the token into project settings or terminal commands. Keep auto-deploy on only for reviewed projects.

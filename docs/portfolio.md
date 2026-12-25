@@ -2,14 +2,16 @@
 
 ## CV description
 
-Built DeployGrid, a single-operator deployment console for testing, scanning, releasing and restoring containerized applications on Kubernetes. Implemented a GitHub Actions and GHCR delivery path and independently verified the Docker, Trivy and Kind release path on a local workstation.
+Built DeployGrid, a deployment console that connects GitHub Actions, Docker, Trivy, GHCR and Kind. Validated both deployment and digest-based recovery on a live Kubernetes cluster.
 
 ### Evidence-backed CV bullets
 
+- Deployed a GitHub Actions build through GHCR to Kubernetes and verified automatic digest restoration following a real HTTP 503 readiness failure. [Run evidence](testing.md#hosted-recovery)
+
 - Delivered a FastAPI application by immutable image digest to Kind in 15.32 s in a cached local run. Validated the running revision over HTTP.
-- Reproduced three real HTTP 503 readiness failures on Kind. Verified the restored workload in all three cases, with measured decision-to-verification times from 0.67 to 3.56 seconds.
+- Verified four HTTP 503 readiness drills on Kind, including one on a hosted image. The earlier three local recoveries took 0.67 to 3.56 seconds after the recovery decision.
 - Integrated Trivy before image publication and resolved four high-severity Alpine findings during development. Final sample scan had zero high or critical findings.
-- Verified 56 automated Python tests and exercised admin login, authorized GitHub repository selection, project creation, deployment controls and mobile navigation in Playwright.
+- Verified 57 automated Python tests and exercised admin login, authorized GitHub repository selection, project creation, deployment controls and mobile navigation in Playwright.
 - Validated Terraform for Azure Container Apps and measured authenticated project-list latency at 5.51 ms P95 over 100 sequential loopback requests.
 
 ## Case study
@@ -22,7 +24,7 @@ Built DeployGrid, a single-operator deployment console for testing, scanning, re
 
 **Results.** Of seven benchmark attempts, one failed during publication, two deployed healthy builds, two deliberately failed readiness and recovered, and two restored a selected digest. The restored workload returned the earlier commit from its version endpoint. The Kubernetes digest matched the verified history.
 
-**Next iteration.** Verify private Actions and GHCR end to end. Add artifact signing, identity-bound approvals and a worker lease before expanding beyond a single operator. The Azure module can be evaluated separately within an approved budget.
+**Next iteration.** Verify private package pulls and manual dispatch with a scoped operator credential. Add artifact signing, identity-bound approvals and a worker lease before expanding beyond a single operator. The Azure module can be evaluated separately within an approved budget.
 
 ## Five-minute interview demo
 

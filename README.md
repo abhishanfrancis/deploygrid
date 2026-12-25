@@ -10,25 +10,25 @@
 
 ![DeployGrid dashboard showing observed builds, failures and verified recovery](docs/assets/screenshots/dashboard.png)
 
-**Local delivery verified.** In the benchmark drill Kubernetes reported HTTP 503 on the candidate. DeployGrid restored the prior release, rechecked the sample and verified the running digest in Kind. The benchmark exercise took **34.11 seconds**, including detection and recovery. [See the actual journal](docs/assets/screenshots/rollback.png).
+**Verified from GitHub to Kubernetes.** The [first healthy hosted release](https://github.com/abhishanfrancis/deploygrid/actions/runs/51674853752) passed its tests and Trivy checks, published to GHCR and served the expected revision on Kind. In the [recovery drill](https://github.com/abhishanfrancis/deploygrid/actions/runs/51735843813), GitHub published a second digest. Kubernetes rejected its HTTP 503 probe. DeployGrid reapplied the verified digest, checked health and confirmed the previous revision at `/version`. [View the operator evidence](docs/testing.md#hosted-recovery).
 
 ## Overview
 
 DeployGrid gives a developer or a small team a single place to answer three release questions. Which revision is running? Which checks let it through? What happened when it failed? A project binds a reviewed repository branch to a Dockerfile, an environment and a dedicated Kubernetes namespace. Release records link the source revision, scan counts, container digest, health result and rollback history.
 
-The console runs on the operator’s workstation. Connected repositories use GitHub Actions for builds and GHCR for images. A second, explicitly enabled route exercises the bundled FastAPI sample locally using Docker, Trivy and Kind. Every local release in these screenshots ran through the local registry.
+The console runs on the operator’s workstation. Connected repositories use GitHub Actions for builds and GHCR for images. A second, explicitly enabled route exercises the bundled FastAPI sample locally using Docker, Trivy and Kind. Screens labeled Local pipeline use the Kind registry. The connected development project uses GitHub Actions and GHCR.
 
 ## Features and verification
 
 | Capability | Implementation | Verification |
 |---|---|---|
 | Access | Single operator, expiring cookie sessions, origin checks and activity records | Tested auth rejection, live sign-in and logout |
-| GitHub | Repository and branch policy, commit lookup, dispatch, latest push adoption, cancellation and log retrieval | Real account and repository reads plus project creation. Manual API dispatch and cancellation require Actions write access |
+| GitHub | Trusted repository and branch selection, push monitoring, run tracking, step polling and logs | Real push ingestion, job steps, artifact downloads and log retrieval passed. The connected token lacks write access for manual dispatch and cancellation. |
 | Container security | Source secret scan, pinned build dependencies, image policy and digest capture | Local image had zero critical or high findings, five medium and one low |
-| Delivery | Kind rollout, readiness and liveness, health checks, version check in the browser suite | Three healthy releases and three recovery drills on a real cluster |
+| Delivery | Kind rollout, readiness and liveness, health checks, version check in the browser suite | Verified local releases and GitHub-hosted images on Kind |
 | Recovery | Automatic restoration and manual redeployment by digest | Verified both paths |
 | Operations | Searchable pipeline and pod logs, monitoring, mobile dashboard, environment policy | Real replicas and HTTP health. CPU and memory require Metrics Server |
-| GitHub Actions and GHCR | [Release workflow](.github/workflows/deploygrid.yml) and [checks](.github/workflows/checks.yml) | [Hosted tests and production build passed](https://github.com/abhishanfrancis/deploygrid/actions/runs/51674078552). See [hosted runs](https://github.com/abhishanfrancis/deploygrid/actions) for current status. The local sample uses the private Kind registry |
+| GitHub Actions and GHCR | [Release workflow](.github/workflows/deploygrid.yml) and [platform checks](.github/workflows/checks.yml) | Hosted tests and web build passed. Published two scanned images and verified automatic recovery. [See both digests](docs/testing.md#hosted-recovery) |
 | Azure Container Apps | Terraform environment, application, logging and ingress | Local Terraform checks passed. Cloud verification awaits credentials and budget approval |
 
 [View the published code](https://github.com/abhishanfrancis/deploygrid) · [Platform checks](https://github.com/abhishanfrancis/deploygrid/actions/workflows/checks.yml) · [Connect a trusted repository](docs/github-onboarding.md)
@@ -70,6 +70,8 @@ The worker checks the workflow identity, commit, named stages and scan report be
 A team lets a protected development branch publish when the bundled service changes. GitHub Actions tests that commit and scans the exact image before pushing it. DeployGrid reads the result and applies the verified digest from a laptop. If the candidate returns a readiness error the previous replica can keep serving. The operator inspects both digests in the journal, checks the application commit and fixes the probe or source before the next push.
 
 ## Screenshots
+
+[Hosted release and GHCR digest](docs/assets/screenshots/github-success.png) · [Automatic rollback after failed readiness](docs/assets/screenshots/github-recovery.png)
 
 These are live Playwright captures. The connection screen masks the account name. [Watch 64 seconds of actual browser footage](docs/assets/demos/deployment-demo.mp4) showing read-only GitHub onboarding, followed by local delivery and verified recovery. The public repository selection and saved project used a separate local onboarding database. No code from that repository ran on the workstation.
 
@@ -156,7 +158,7 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
 
 ## Verification and performance
 
-The final combined Pytest run passed **56 tests**. Playwright completed authenticated browser checks including a real deploy, failure drill, version check and manual restore in the local console. The first local registry publication failed and remains visible. The benchmark window covers seven attempts. A separate recording and a final manual restore brought the total to ten. All three injected failures were recovered. See [test scope, regressions and reproduction](docs/testing.md).
+The final combined Pytest run passed **57 tests**. Playwright completed authenticated browser checks including a real deploy, failure drill, version check and manual restore in the local console. The first local registry publication failed and remains visible. The benchmark window covers seven attempts. A separate recording and a final manual restore brought the total to ten. Three local drills restored service. The connected GitHub project has a separate [three-run history](docs/testing.md#hosted-recovery). See [test scope, regressions and reproduction](docs/testing.md).
 
 | Measurement | Observed result |
 |---|---|
